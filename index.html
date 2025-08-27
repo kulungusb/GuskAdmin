@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Gusk Admin Dashboard</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #0b0b0c; color: #f3f3f3; margin:0; padding:20px; }
+    h1 { color: #ffd400; }
+    .card { background:#141416; border:1px solid #222226; border-radius:12px; padding:16px; margin-bottom:20px; }
+    table { width:100%; border-collapse:collapse; margin-top:10px; }
+    th, td { border:1px solid #2a2a2e; padding:8px; font-size:0.9rem; }
+    th { background:#1a1a1c; }
+    .pending { color:#ffd400; font-weight:bold; }
+    .ok { color:#12b886; font-weight:bold; }
+    .bad { color:#e03131; font-weight:bold; }
+    button { padding:4px 10px; margin:2px; border:none; border-radius:6px; cursor:pointer; font-size:0.8rem; }
+    .approve { background:#12b886; color:#fff; }
+    .reject { background:#e03131; color:#fff; }
+    .addmoney { background:#ffd400; color:#0b0b0c; }
+  </style>
+</head>
+<body>
+  <h1>🛠 Gusk Investment – Admin Dashboard</h1>
+
+  <div class="card">
+    <h2>👥 Registered Users</h2>
+    <table id="user-table">
+      <thead>
+        <tr>
+          <th>Name</th><th>Email</th><th>Wallet (₦)</th><th>Investments</th><th>Transactions</th><th>Action</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>⏳ All Transactions</h2>
+    <table id="tx-table">
+      <thead>
+        <tr>
+          <th>User</th><th>Email</th><th>Sender</th><th>TxID</th><th>Status</th><th>Created</th><th>Action</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script>
+    const DB_KEY = 'gusk_db_v2';
+
+    function loadDB(){
+      const raw = localStorage.getItem(DB_KEY);
+      if(!raw) return { users:{} };
+      try { return JSON.parse(raw); }catch{ return { users:{} }; }
+    }
+
+    function saveDB(db){ localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+
+    function updateTx(email, txid, newStatus){
+      const db = loadDB();
+      const user = db.users[email];
+      if(!user) return;
+      const tx = user.transactions.find(t => t.txid === txid);
+      if(tx){
+        tx.status = newStatus;
+        // if approved, add funds to wallet automatically
+        if(newStatus === "Approved"){
+          const amount = Number(tx.amount || 0);
+          user.wallet += amount;
+        }
+        saveDB(db);
+        render();
+      }
+    }
+
+    function addMoney(email){
+      const db = loadDB();
+      const user = db.users[email];
+      if(!user) return;
+      const amt = prompt(`Enter amount to add to ${user.name}'s wallet (₦):`);
+      const value = parseFloat(amt);
+      if(isNaN(value) || value <= 0){ alert('Invalid amount'); return; }
+      user.wallet += value;
+      saveDB(db);
+      render();
+      alert(`₦${value.toLocaleString()} added to ${user.name}'s wallet.`);
+    }
+
+    function render(){
+      const db = loadDB();
+      const users = Object.values(db.users || {});
+
+      const userTable = document.querySelector('#user-table tbody');
+      const txTable = document.querySelector('#tx-table tbody');
+      userTable.innerHTML = "";
+      txTable.innerHTML = "";
+
+      users.forEach(user=>{
+        // Users overview
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${esc(user.name)}</td>
+          <td>${esc(user.email)}</td>
+          <td>${user.wallet.toLocaleString()}</td>
+          <td>${user.investments.length}</td>
+          <td>${user.transactions.length}</td>
+          <td><button class="addmoney" onclick="addMoney('${user.email}')">Add Money</button></td>
+        `;
+        userTable.appendChild(tr);
+
+        // Transactions
+        user.transactions.forEach(tx=>{
+          const tr2 = document.createElement('tr');
+          const when = new Date(tx.createdAt).toLocaleString();
+          tr2.innerHTML = `
+            <td>${esc(user.name)}</td>
+            <td>${esc(user.email)}</td>
+            <td>${esc(tx.sender)}</td>
+            <td>${esc(tx.txid)}</td>
+            <td class="${tx.status==='Pending'?'pending':tx.status==='Approved'?'ok':'bad'}">${esc(tx.status)}</td>
+            <td>${when}</td>
+            <td>
+              ${tx.status==="Pending" ? `
+                <button class="approve" onclick="updateTx('${user.email}','${tx.txid}','Approved')">Approve</button>
+                <button class="reject" onclick="updateTx('${user.email}','${tx.txid}','Rejected')">Reject</button>
+              ` : `—`}
+            </td>
+          `;
+          txTable.appendChild(tr2);
+        });
+      });
+    }
+
+    function esc(s){ return String(s).replace(/[&<>]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;" }[c])); }
+
+    render();
+  </script>
+</body>
+</html>
